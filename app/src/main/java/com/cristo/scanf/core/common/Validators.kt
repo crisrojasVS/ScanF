@@ -7,5 +7,10 @@ object Validators {
 
     fun isValidEmail(email: String): Boolean = EMAIL_REGEX.matches(email.trim())
 
+    private val BARCODE_REGEX = Regex("^\\d{8,14}$")
+
+    /** Códigos EAN-8, UPC-A, EAN-13, GTIN-14: solo dígitos, de 8 a 14. */
+    fun isValidBarcode(code: String): Boolean = BARCODE_REGEX.matches(code.trim())
+
     fun isValidPassword(password: String): Boolean = password.length >= MIN_PASSWORD_LENGTH
 }

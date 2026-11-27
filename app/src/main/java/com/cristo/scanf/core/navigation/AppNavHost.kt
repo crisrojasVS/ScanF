@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -23,6 +25,8 @@ import com.cristo.scanf.features.auth.presentation.login.LoginScreen
 import com.cristo.scanf.features.auth.presentation.register.RegisterScreen
 import com.cristo.scanf.features.contact.presentation.ContactScreen
 import com.cristo.scanf.features.home.presentation.HomeScreen
+import com.cristo.scanf.features.product.presentation.ProductDetailScreen
+import com.cristo.scanf.features.scanner.presentation.ScannerScreen
 
 @Composable
 fun AppNavHost(
@@ -72,7 +76,32 @@ fun AppNavHost(
 
             // Destinos del usuario
             composable(Routes.HOME) {
-                HomeScreen(onLogout = viewModel::logout)
+                HomeScreen(
+                    onScan = { navController.navigate(Routes.SCANNER) },
+                    onLogout = viewModel::logout,
+                )
+            }
+            composable(Routes.SCANNER) {
+                ScannerScreen(
+                    onBack = { navController.popBackStack() },
+                    onProductScanned = { barcode ->
+                        navController.navigate(Routes.productDetail(barcode))
+                    },
+                )
+            }
+            composable(
+                route = Routes.PRODUCT_DETAIL,
+                arguments = listOf(navArgument("barcode") { type = NavType.StringType }),
+            ) {
+                ProductDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onScanAnother = {
+                        // Si venimos del escáner, regresamos a él; si no (historial), lo abrimos.
+                        if (!navController.popBackStack(Routes.SCANNER, inclusive = false)) {
+                            navController.navigate(Routes.SCANNER)
+                        }
+                    },
+                )
             }
 
             // Destinos del administrador
