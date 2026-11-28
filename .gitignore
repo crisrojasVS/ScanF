@@ -13,3 +13,12 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Secretos: NUNCA se suben al repositorio
+# Cuenta de servicio de Firebase (solo vive en el servidor de la API)
+*firebase-adminsdk*.json
+serviceAccount*.json
+# Variables de entorno del backend
+.env
+# Configuración de Firebase de la app (cada integrante descarga la suya; ver README)
+app/google-services.json

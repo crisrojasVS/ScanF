@@ -1,0 +1,7 @@
+node_modules/
+.env
+# Cuenta de servicio de Firebase: NUNCA se sube al repositorio
+secrets/
+*firebase-adminsdk*.json
+serviceAccount*.json
+*.log
