@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DATOS DE CONTACTO DE LA PANTALLA "CONTÁCTANOS".
+  Edita aquí los valores; no hay que tocar código.
+
+  - Si dejas un valor vacío (""), ese botón desaparece de la pantalla.
+  - contact_phone:    número con código de país y signo +      (ej. +529611234567)
+  - contact_whatsapp: número con código de país SIN el signo +  (ej. 529611234567)
+-->
+<resources>
+    <string name="contact_email" translatable="false">soporte@scanf.app</string>
+    <string name="contact_phone" translatable="false">+529613279919</string>
+    <string name="contact_whatsapp" translatable="false">529613279919</string>
+
+    <!-- Textos que se escriben solos al abrir el correo o WhatsApp -->
+    <string name="contact_email_subject">Consulta sobre ScanF</string>
+    <string name="contact_whatsapp_message">Hola, tengo una consulta sobre ScanF</string>
+</resources>

@@ -43,6 +43,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.stringResource
+import com.cristo.scanf.R
 import com.cristo.scanf.core.ui.components.ErrorBanner
 import com.cristo.scanf.core.ui.components.GradientHeader
 import com.cristo.scanf.core.ui.components.PrimaryButton
@@ -51,13 +53,6 @@ import com.cristo.scanf.core.util.openDialer
 import com.cristo.scanf.core.util.openEmail
 import com.cristo.scanf.core.util.openWhatsApp
 import kotlinx.coroutines.launch
-
-/** Datos de contacto del equipo. Cámbialos por los reales. */
-private object ContactInfo {
-    const val EMAIL = "soporte@scanf.app"
-    const val PHONE = "+529611234567"
-    const val WHATSAPP = "529611234567"
-}
 
 @Composable
 fun ContactScreen(
@@ -75,6 +70,13 @@ fun ContactScreen(
             viewModel.onSentShown()
         }
     }
+
+    // Los datos de contacto se editan en res/values/contact_info.xml (un valor vacío oculta el botón).
+    val email = stringResource(R.string.contact_email).trim()
+    val phone = stringResource(R.string.contact_phone).trim()
+    val whatsapp = stringResource(R.string.contact_whatsapp).trim()
+    val emailSubject = stringResource(R.string.contact_email_subject)
+    val whatsappMessage = stringResource(R.string.contact_whatsapp_message)
 
     fun notifyNoApp() {
         scope.launch { snackbarHostState.showSnackbar("No hay una app disponible para esta acción.") }
@@ -156,22 +158,36 @@ fun ContactScreen(
                             loading = state.isLoading,
                         )
 
-                        Text(
-                            "O contáctanos directamente",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ContactAction(Icons.Filled.Email, "Correo", Modifier.weight(1f)) {
-                                if (!context.openEmail(ContactInfo.EMAIL, "Consulta ScanF")) notifyNoApp()
+                        if (email.isNotEmpty() || phone.isNotEmpty() || whatsapp.isNotEmpty()) {
+                            Text(
+                                "O contáctanos directamente",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (email.isNotEmpty()) {
+                                    ContactAction(Icons.Filled.Email, "Correo", Modifier.weight(1f)) {
+                                        if (!context.openEmail(email, emailSubject)) notifyNoApp()
+                                    }
+                                }
+                                if (phone.isNotEmpty()) {
+                                    ContactAction(Icons.Filled.Phone, "Llamar", Modifier.weight(1f)) {
+                                        if (!context.openDialer(phone)) notifyNoApp()
+                                    }
+                                }
+                                if (whatsapp.isNotEmpty()) {
+                                    ContactAction(Icons.AutoMirrored.Filled.Chat, "WhatsApp", Modifier.weight(1f)) {
+                                        if (!context.openWhatsApp(whatsapp, whatsappMessage)) notifyNoApp()
+                                    }
+                                }
                             }
-                            ContactAction(Icons.Filled.Phone, "Llamar", Modifier.weight(1f)) {
-                                if (!context.openDialer(ContactInfo.PHONE)) notifyNoApp()
-                            }
-                            ContactAction(Icons.AutoMirrored.Filled.Chat, "WhatsApp", Modifier.weight(1f)) {
-                                if (!context.openWhatsApp(ContactInfo.WHATSAPP, "Hola, tengo una consulta sobre ScanF")) notifyNoApp()
-                            }
+                            Text(
+                                listOf(email, phone).filter { it.isNotEmpty() }.joinToString("  ·  "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
                         }
                     }
                 }
