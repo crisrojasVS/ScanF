@@ -1,7 +1,10 @@
 package com.cristo.scanf.features.scanner.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cristo.scanf.features.lists.domain.usecase.AddItemByBarcodeUseCase
+import kotlinx.coroutines.delay
 import com.cristo.scanf.core.common.AppResult
 import com.cristo.scanf.core.common.toMessage
 import com.cristo.scanf.features.product.domain.usecase.ScanProductUseCase
@@ -26,6 +29,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class ScannerUiState(
+    /** true cuando se escanea para agregar a una lista de compras. */
+    val listMode: Boolean = false,
+    val addedMessage: String? = null,
     val isProcessing: Boolean = false,
     val torchAvailable: Boolean = false,
     val torchOn: Boolean = false,
@@ -40,6 +46,8 @@ sealed interface ScannerEvent {
 
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val addItemToList: AddItemByBarcodeUseCase,
     observeBarcodes: ObserveBarcodesUseCase,
     getCameraPreview: GetCameraPreviewUseCase,
     isTorchAvailable: IsTorchAvailableUseCase,
@@ -52,7 +60,12 @@ class ScannerViewModel @Inject constructor(
 
     val previewBinder: CameraPreviewBinder = getCameraPreview()
 
-    private val _uiState = MutableStateFlow(ScannerUiState(torchAvailable = isTorchAvailable()))
+    /** Si viene un listId (>= 0), cada código leído se agrega a esa lista en vez de abrir la ficha. */
+    private val listId: Int? = savedStateHandle.get<Int>("listId")?.takeIf { it >= 0 }
+
+    private val _uiState = MutableStateFlow(
+        ScannerUiState(listMode = listId != null, torchAvailable = isTorchAvailable()),
+    )
     val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<ScannerEvent>(Channel.BUFFERED)
@@ -102,11 +115,35 @@ class ScannerViewModel @Inject constructor(
 
     private fun processCode(code: String) {
         _uiState.update { it.copy(isProcessing = true, errorMessage = null) }
+        val targetList = listId
+        if (targetList != null) {
+            addToList(targetList, code)
+            return
+        }
         viewModelScope.launch {
             when (val result = scanProduct(code)) {
                 is AppResult.Success -> {
                     _uiState.update { it.copy(isProcessing = false, showManualDialog = false, manualCode = "") }
                     _events.send(ScannerEvent.ProductScanned(result.data.barcode))
+                }
+                is AppResult.Failure -> _uiState.update {
+                    it.copy(isProcessing = false, errorMessage = result.error.toMessage())
+                }
+            }
+        }
+    }
+
+    /** Modo lista: agrega el producto y sigue escaneando para el siguiente. */
+    private fun addToList(listId: Int, code: String) {
+        viewModelScope.launch {
+            when (val result = addItemToList(listId, code)) {
+                is AppResult.Success -> {
+                    val message = "${result.data.name} agregado"
+                    _uiState.update {
+                        it.copy(isProcessing = false, showManualDialog = false, manualCode = "", addedMessage = message)
+                    }
+                    delay(ADDED_MESSAGE_MS)
+                    _uiState.update { if (it.addedMessage == message) it.copy(addedMessage = null) else it }
                 }
                 is AppResult.Failure -> _uiState.update {
                     it.copy(isProcessing = false, errorMessage = result.error.toMessage())
@@ -142,5 +179,6 @@ class ScannerViewModel @Inject constructor(
 
     private companion object {
         const val REPEAT_COOLDOWN_MS = 3_000L
+        const val ADDED_MESSAGE_MS = 2_500L
     }
 }

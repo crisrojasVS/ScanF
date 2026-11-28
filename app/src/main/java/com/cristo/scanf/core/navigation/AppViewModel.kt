@@ -6,6 +6,7 @@ import com.cristo.scanf.core.session.UserRole
 import com.cristo.scanf.features.auth.domain.usecase.LogoutUseCase
 import com.cristo.scanf.features.auth.domain.usecase.ObserveSessionExpiredUseCase
 import com.cristo.scanf.features.auth.domain.usecase.ObserveSessionUseCase
+import com.cristo.scanf.features.notifications.domain.usecase.RegisterDeviceUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,16 +27,24 @@ data class AppUiState(
 /**
  * Fuente única de verdad de la sesión para la navegación:
  * si cambia la sesión (login, logout, 401) el NavHost redirige solo.
+ * También asocia el dispositivo (token FCM) al usuario que inicia sesión.
  */
 @HiltViewModel
 class AppViewModel @Inject constructor(
     observeSession: ObserveSessionUseCase,
     observeSessionExpired: ObserveSessionExpiredUseCase,
+    private val registerDevice: RegisterDeviceUseCase,
     private val logoutUseCase: LogoutUseCase,
+    private val deepLinkHandler: DeepLinkHandler,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    /** Ruta pendiente tras tocar una notificación (reporte resuelto, alerta de producto). */
+    val pendingRoute: StateFlow<String?> = deepLinkHandler.pendingRoute
+
+    private var registeredUserId: Int? = null
 
     init {
         observeSession()
@@ -46,6 +55,14 @@ class AppViewModel @Inject constructor(
                     UserRole.ADMIN -> SessionStatus.ADMIN
                 }
                 _uiState.update { it.copy(status = status) }
+
+                // Registra el dispositivo una vez por inicio de sesión.
+                if (session == null) {
+                    registeredUserId = null
+                } else if (session.userId != registeredUserId) {
+                    registeredUserId = session.userId
+                    viewModelScope.launch { registerDevice() }
+                }
             }
             .launchIn(viewModelScope)
 
@@ -57,6 +74,8 @@ class AppViewModel @Inject constructor(
     fun onSessionExpiredShown() {
         _uiState.update { it.copy(sessionExpired = false) }
     }
+
+    fun onDeepLinkConsumed() = deepLinkHandler.consume()
 
     fun logout() {
         viewModelScope.launch { logoutUseCase() }

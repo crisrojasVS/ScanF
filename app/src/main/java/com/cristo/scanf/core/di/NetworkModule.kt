@@ -25,6 +25,8 @@ object NetworkModule {
     fun provideJson(): Json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
+        // Envía también los valores por defecto (p. ej. platform = "android"); los nulos se omiten.
+        encodeDefaults = true
         coerceInputValues = true
     }
 

@@ -3,6 +3,7 @@ package com.cristo.scanf.features.auth.domain.usecase
 import com.cristo.scanf.core.common.AppResult
 import com.cristo.scanf.core.session.UserSession
 import com.cristo.scanf.features.auth.domain.repository.AuthRepository
+import com.cristo.scanf.features.notifications.domain.usecase.UnregisterDeviceUseCase
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 
@@ -24,10 +25,16 @@ class RegisterUseCase @Inject constructor(
         }
 }
 
+/** Desasocia el dispositivo (push) y luego cierra la sesión. */
 class LogoutUseCase @Inject constructor(
     private val repository: AuthRepository,
+    private val unregisterDevice: UnregisterDeviceUseCase,
 ) {
-    suspend operator fun invoke() = repository.logout()
+    suspend operator fun invoke() {
+        // Debe ir antes: necesita el token de sesión para que la API acepte la baja.
+        unregisterDevice()
+        repository.logout()
+    }
 }
 
 class ObserveSessionUseCase @Inject constructor(

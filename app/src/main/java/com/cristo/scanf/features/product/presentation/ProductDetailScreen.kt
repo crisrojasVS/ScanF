@@ -18,8 +18,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.ShoppingBasket
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.cristo.scanf.core.permissions.PermissionStatus
+import com.cristo.scanf.core.permissions.rememberNotificationPermissionController
+import com.cristo.scanf.features.reports.domain.model.ReportType
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,7 +86,30 @@ fun ProductDetailScreen(
     viewModel: ProductDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val notificationPermission = rememberNotificationPermissionController()
+    var showNotificationPrompt by remember { mutableStateOf(false) }
 
+    // Tras enviar un reporte: se confirma y, si hace falta, se ofrece activar los avisos (en contexto).
+    LaunchedEffect(state.reportSent) {
+        if (state.reportSent) {
+            viewModel.onReportSentHandled()
+            if (notificationPermission.status != PermissionStatus.GRANTED) {
+                showNotificationPrompt = true
+            } else {
+                snackbarHostState.showSnackbar("Reporte enviado. Te avisaremos cuando lo revisemos.")
+            }
+        }
+    }
+
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.onMessageShown()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -80,8 +119,23 @@ fun ProductDetailScreen(
         val product = state.product
         Box(modifier = Modifier.fillMaxWidth()) {
             GradientHeader(modifier = Modifier.height(190.dp)) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                    }
+                    if (product != null) {
+                        IconButton(onClick = viewModel::onToggleFavorite, enabled = !state.isFavoriteBusy) {
+                            Icon(
+                                imageVector = if (state.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = if (state.isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                                tint = Color.White,
+                            )
+                        }
+                    }
                 }
             }
             Surface(
@@ -133,13 +187,104 @@ fun ProductDetailScreen(
                 Button(onClick = viewModel::load, modifier = Modifier.fillMaxWidth()) { Text("Reintentar") }
             }
 
-            else -> ProductContent(product, onScanAnother)
+            else -> ProductContent(product, onScanAnother, onReport = viewModel::onReportClick)
         }
+    }
+
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding(),
+    )
+    }
+
+    if (state.showReportDialog) {
+        ReportDialog(
+            state = state,
+            onTypeChange = viewModel::onReportTypeChange,
+            onDescriptionChange = viewModel::onReportDescriptionChange,
+            onSubmit = viewModel::onReportSubmit,
+            onDismiss = viewModel::onReportDismiss,
+        )
+    }
+
+    if (showNotificationPrompt) {
+        val blocked = notificationPermission.status == PermissionStatus.PERMANENTLY_DENIED
+        AlertDialog(
+            onDismissRequest = { showNotificationPrompt = false },
+            title = { Text("Reporte enviado") },
+            text = { Text("¿Quieres que te avisemos cuando un administrador lo revise? Necesitamos permiso para mostrar notificaciones.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showNotificationPrompt = false
+                        if (blocked) notificationPermission.openSettings() else notificationPermission.request()
+                    },
+                ) { Text(if (blocked) "Abrir ajustes" else "Activar avisos") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotificationPrompt = false }) { Text("Ahora no") }
+            },
+        )
     }
 }
 
 @Composable
-private fun ProductContent(product: Product, onScanAnother: () -> Unit) {
+private fun ReportDialog(
+    state: ProductDetailUiState,
+    onTypeChange: (ReportType) -> Unit,
+    onDescriptionChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!state.isSendingReport) onDismiss() },
+        title = { Text("Reportar dato incorrecto") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("¿Qué dato está mal?", style = MaterialTheme.typography.labelSmall)
+                ReportType.entries.forEach { type ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !state.isSendingReport) { onTypeChange(type) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = state.reportType == type,
+                            onClick = { onTypeChange(type) },
+                            enabled = !state.isSendingReport,
+                        )
+                        Text(type.label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                OutlinedTextField(
+                    value = state.reportDescription,
+                    onValueChange = onDescriptionChange,
+                    label = { Text("Describe el problema") },
+                    minLines = 3,
+                    isError = state.reportError != null,
+                    enabled = !state.isSendingReport,
+                )
+                state.reportError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSubmit, enabled = !state.isSendingReport) {
+                if (state.isSendingReport) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Enviar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !state.isSendingReport) { Text("Cancelar") }
+        },
+    )
+}
+
+@Composable
+private fun ProductContent(product: Product, onScanAnother: () -> Unit, onReport: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -236,6 +381,9 @@ private fun ProductContent(product: Product, onScanAnother: () -> Unit) {
 
         Spacer(Modifier.height(4.dp))
         PrimaryButton(text = "Escanear otro producto", onClick = onScanAnother)
+        TextButton(onClick = onReport, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("¿Algún dato está mal? Reportarlo", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Spacer(Modifier.height(8.dp))
     }
 }

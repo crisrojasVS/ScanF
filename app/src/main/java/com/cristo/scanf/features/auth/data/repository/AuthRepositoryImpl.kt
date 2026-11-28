@@ -4,6 +4,7 @@ import com.cristo.scanf.core.common.AppResult
 import com.cristo.scanf.core.common.map
 import com.cristo.scanf.core.common.onSuccess
 import com.cristo.scanf.core.network.safeApiCall
+import com.cristo.scanf.core.session.SessionDataCleaner
 import com.cristo.scanf.core.session.SessionEvents
 import com.cristo.scanf.core.session.SessionStorage
 import com.cristo.scanf.core.session.UserSession
@@ -22,6 +23,7 @@ class AuthRepositoryImpl @Inject constructor(
     private val api: AuthApi,
     private val sessionStorage: SessionStorage,
     private val sessionEvents: SessionEvents,
+    private val dataCleaner: SessionDataCleaner,
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): AppResult<UserSession> =
@@ -38,6 +40,7 @@ class AuthRepositoryImpl @Inject constructor(
         // Mejor esfuerzo: si falla la red, igual se limpia la sesión local.
         safeApiCall { api.logout() }
         sessionStorage.clear()
+        dataCleaner.clearUserData()
     }
 
     override fun observeSession(): Flow<UserSession?> = sessionStorage.session

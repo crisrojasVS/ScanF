@@ -1,5 +1,6 @@
 package com.cristo.scanf.core.network
 
+import com.cristo.scanf.core.session.SessionDataCleaner
 import com.cristo.scanf.core.session.SessionEvents
 import com.cristo.scanf.core.session.SessionStorage
 import javax.inject.Inject
@@ -17,12 +18,16 @@ import okhttp3.Response
 class UnauthorizedInterceptor @Inject constructor(
     private val sessionStorage: SessionStorage,
     private val sessionEvents: SessionEvents,
+    private val dataCleaner: SessionDataCleaner,
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val response = chain.proceed(chain.request())
         if (response.code == 401 && chain.request().header("Authorization") != null) {
-            runBlocking { sessionStorage.clear() }
+            runBlocking {
+                sessionStorage.clear()
+                dataCleaner.clearUserData()
+            }
             sessionEvents.notifyUnauthorized()
         }
         return response

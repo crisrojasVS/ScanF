@@ -30,7 +30,7 @@ private fun HttpException.toAppError(): AppError {
         response()?.errorBody()?.string()?.let { errorJson.decodeFromString<ApiErrorResponse>(it) }
     }.getOrNull()?.error
 
-    val message = body?.message ?: "Error del servidor ($code())"
+    val message = body?.message ?: "Error del servidor (${code()})"
 
     return when (code()) {
         // Credenciales incorrectas en login: se muestra el mensaje del servidor.

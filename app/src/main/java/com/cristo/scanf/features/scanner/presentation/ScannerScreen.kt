@@ -95,7 +95,7 @@ fun ScannerScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
             }
             Text(
-                "Escanear producto",
+                if (state.listMode) "Agregar a la lista" else "Escanear producto",
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White,
                 modifier = Modifier.weight(1f),
@@ -126,6 +126,16 @@ fun ScannerScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+            state.addedMessage?.let { message ->
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "✓ $message",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ScanFrame,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             state.errorMessage?.let { message ->
                 Spacer(Modifier.height(16.dp))
                 Text(
