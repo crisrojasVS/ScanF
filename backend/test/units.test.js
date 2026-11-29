@@ -10,6 +10,7 @@ const { mapOffProduct } = await import('../src/services/openFoodFacts.js');
 const { likeTerm, parsePagination, barcodeSchema } = await import('../src/utils/validation.js');
 const { productDto, scanItemDto, listItemDto, iso } = await import('../src/utils/mappers.js');
 const { openApiSpec } = await import('../src/docs/openapi.js');
+const { buildMessage } = await import('../src/services/push.js');
 
 const offJson = (product, status = 1) => ({ status, product });
 
@@ -131,4 +132,47 @@ test('OpenAPI: documenta todos los endpoints con seguridad y respuestas', () => 
   assert.equal(openApiSpec.paths['/auth/login'].post.security, undefined); // público
   assert.deepEqual(openApiSpec.paths['/admin/stats'].get.security, [{ bearerAuth: [] }]);
   assert.ok(openApiSpec.paths['/admin/stats'].get.responses['403']);
+});
+
+// --- Mensaje push (FCM) ---------------------------------------------------------------
+
+test('push: lleva "notification" (la dibuja el sistema Android) y "data" (para abrir la pantalla)', () => {
+  const message = buildMessage(['tokenA', 'tokenB'], {
+    title: 'Revisamos tu reporte',
+    body: 'Corregimos el valor.',
+    type: 'report_resolved',
+    refId: 7,
+    barcode: '7613034626844',
+  });
+
+  assert.deepEqual(message.tokens, ['tokenA', 'tokenB']);
+  assert.deepEqual(message.notification, { title: 'Revisamos tu reporte', body: 'Corregimos el valor.' });
+  assert.equal(message.data.type, 'report_resolved');
+  assert.equal(message.data.refId, '7'); // FCM exige que todo valor de data sea texto
+  assert.equal(message.data.barcode, '7613034626844');
+  assert.equal(message.data.title, 'Revisamos tu reporte');
+  assert.equal(message.android.priority, 'high');
+});
+
+test('push: todos los valores de data son texto', () => {
+  const { data } = buildMessage(['t'], { title: 't', body: 'b', type: 'system', refId: null });
+  for (const [key, value] of Object.entries(data)) {
+    assert.equal(typeof value, 'string', `data.${key} debe ser texto`);
+  }
+  assert.equal(data.refId, '');
+  assert.equal(data.barcode, '');
+});
+
+test('push: los avisos de administración usan su propio canal de Android', () => {
+  const channel = (type) => buildMessage(['t'], { title: 't', body: 'b', type }).android.notification.channelId;
+  assert.equal(channel('new_report'), 'scanf_admin');
+  assert.equal(channel('new_message'), 'scanf_admin');
+  assert.equal(channel('report_resolved'), 'scanf_alerts');
+  assert.equal(channel('product_alert'), 'scanf_alerts');
+  assert.equal(channel('contact_replied'), 'scanf_alerts');
+  assert.equal(channel('system'), 'scanf_alerts');
+});
+
+test('push: el aviso caduca a las 24 horas', () => {
+  assert.equal(buildMessage(['t'], { title: 't', body: 'b', type: 'system' }).android.ttl, 86_400_000);
 });

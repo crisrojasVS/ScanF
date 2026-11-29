@@ -1,7 +1,8 @@
 # Despliegue de la API de ScanF en AWS EC2
 
 Guía paso a paso para dejar la API (Node.js) y su base de datos (MySQL) en **una sola instancia EC2**,
-detrás de **HTTPS**. Tiempo estimado: 30–40 minutos.
+detrás de **HTTPS**. Todo lo necesario está dentro de esta carpeta (`ScanFAPI`): la API, la base de datos
+(`database/scanf_database.sql`) y los scripts. Tiempo estimado: 30–40 minutos.
 
 ```
 App Android ──HTTPS──► Nginx :443 ──► Node (PM2) :3000 ──► MySQL :3306 (solo local)
@@ -16,7 +17,7 @@ App Android ──HTTPS──► Nginx :443 ──► Node (PM2) :3000 ──►
 ## 0. Lo que necesitas
 
 - Cuenta de AWS (el nivel gratuito alcanza para esto).
-- El archivo `scanf_database.sql` y esta carpeta `backend/`.
+- Esta carpeta `ScanFAPI` completa.
 - Un subdominio gratuito de [DuckDNS](https://www.duckdns.org) (o un dominio propio) para tener HTTPS.
 - _(Para notificaciones push)_ un proyecto de Firebase.
 
@@ -51,16 +52,17 @@ Tu API quedará en `https://scanf-api.duckdns.org`.
 
 Comprueba que resuelve (en PowerShell): `nslookup scanf-api.duckdns.org`
 
-## 3. Subir los archivos al servidor
+## 3. Subir la carpeta al servidor
 
-Desde tu computadora (PowerShell), en la carpeta del proyecto. Cambia la ruta del `.pem` y la IP:
+Desde tu computadora (PowerShell). Cambia la ruta del `.pem` y la IP:
 
 ```powershell
-# Empaqueta la API sin node_modules ni secretos
-tar -czf scanf-api.tgz --exclude=node_modules --exclude=.env --exclude=secrets -C backend .
+cd C:\Users\crist\OneDrive\Escritorio
+
+# Empaqueta la carpeta completa sin node_modules ni secretos
+tar -czf scanf-api.tgz --exclude=node_modules --exclude=.env --exclude=secrets -C ScanFAPI .
 
 scp -i C:\ruta\scanf-key.pem scanf-api.tgz ubuntu@TU_ELASTIC_IP:~
-scp -i C:\ruta\scanf-key.pem C:\ruta\scanf_database.sql ubuntu@TU_ELASTIC_IP:~
 ```
 
 > Si Windows se queja de permisos del `.pem`, en Propiedades → Seguridad deja solo tu usuario con lectura.
@@ -76,12 +78,12 @@ Ya dentro del servidor:
 ```bash
 mkdir -p ~/scanf-api && tar -xzf ~/scanf-api.tgz -C ~/scanf-api
 cd ~/scanf-api
-DOMAIN=scanf-api.duckdns.org EMAIL=tu@correo.com bash deploy/setup-server.sh ~/scanf_database.sql
+DOMAIN=scanf-api.duckdns.org EMAIL=tu@correo.com bash deploy/setup-server.sh
 ```
 
-El script instala Node 20, MySQL, Nginx, PM2 y Certbot; crea la base y un usuario `scanf_api` con permisos
-mínimos; genera contraseñas aleatorias en `.env`; arranca la API con PM2 y pide el certificado HTTPS.
-Al final imprime la URL y el estado de salud.
+El script instala Node 20, MySQL, Nginx, PM2 y Certbot; **importa `database/scanf_database.sql`**; crea un usuario
+`scanf_api` con permisos mínimos; genera contraseñas aleatorias en `.env`; arranca la API con PM2 y pide el
+certificado HTTPS. Al final imprime la URL y el estado de salud.
 
 ## 5. Verificar
 
@@ -108,7 +110,7 @@ también la consulta a Open Food Facts.
 
 ```bash
 cd ~/scanf-api
-node scripts/hash-password.js "UnaContraseñaSegura123"      # imprime un hash $2b$...
+node scripts/hash-password.js "UnaContraseñaSegura123"      # imprime un hash $2a$...
 sudo mysql scanf_db -e "UPDATE users SET password_hash='PEGA_AQUI_EL_HASH' WHERE email='admin@scanf.com';"
 ```
 
@@ -133,12 +135,13 @@ Repite para el usuario. (Después de cambiarlas, la prueba de humo necesita
    curl https://scanf-api.duckdns.org/api/v1/health      # ahora debe decir "push":"enabled"
    ```
 
-La API envía mensajes **solo de tipo `data`** (title, body, type, refId, barcode) cuando el admin resuelve un
-reporte o manda una alerta. Los tokens que FCM ya no reconoce se eliminan solos.
+La API envía cada aviso como una **notificación del sistema Android** (aparece en la barra de notificaciones del teléfono,
+también con la app cerrada). El mensaje lleva `notification` (título y texto) y `data` (type, refId, barcode, para abrir la
+pantalla correcta al tocarla). Los tokens que FCM ya no reconoce se eliminan solos.
 
 ## 8. Conectar la app Android
 
-1. En `app/build.gradle.kts`:
+1. En `app/build.gradle.kts` del proyecto de Android Studio:
    ```kotlin
    buildConfigField("String", "BASE_URL", "\"https://scanf-api.duckdns.org/api/v1/\"")
    ```
@@ -156,6 +159,9 @@ reporte o manda una alerta. Los tokens que FCM ya no reconoce se eliminan solos.
 | Respaldo de la base | `sudo mysqldump scanf_db > respaldo-$(date +%F).sql` |
 | Renovar el certificado | automático (Certbot instala un temporizador). Prueba: `sudo certbot renew --dry-run` |
 
+> **Nunca vuelvas a importar `scanf_database.sql` en un servidor con datos:** empieza con `DROP DATABASE` y los borraría.
+> El script `setup-server.sh` ya lo evita (si la base existe, no la importa).
+
 ## 10. Problemas frecuentes
 
 | Síntoma | Causa probable | Solución |
@@ -164,7 +170,7 @@ reporte o manda una alerta. Los tokens que FCM ya no reconoce se eliminan solos.
 | `curl .../health` da `502 Bad Gateway` | La API no está corriendo | `pm2 logs scanf-api` (casi siempre falta algo en `.env`) |
 | `health` dice `"db":"down"` | Contraseña de MySQL distinta a la del `.env` | Vuelve a correr `setup-server.sh`: la reasigna según el `.env` |
 | La app dice "Sin conexión" | URL base incorrecta o sin `/api/v1/` final | Revisa `BASE_URL` en `app/build.gradle.kts` |
-| La app dice "Tu sesión expiró" al instante | El reloj del teléfono o un `JWT_SECRET` que cambió | No cambies `JWT_SECRET` una vez en uso (invalida todas las sesiones) |
+| La app dice "Tu sesión expiró" al instante | Cambió el `JWT_SECRET` | No lo cambies una vez en uso (invalida todas las sesiones) |
 | 429 "Demasiados intentos" | Límite de login (30 por 15 min por IP) | Espera unos minutos |
 | `push: disabled` | Falta la cuenta de servicio | Paso 7 |
 
@@ -181,10 +187,9 @@ reporte o manda una alerta. Los tokens que FCM ya no reconoce se eliminan solos.
 ## Desarrollo local (opcional)
 
 ```bash
-cd backend
 cp .env.example .env          # rellena DB_*, JWT_SECRET
 npm install
-mysql -u root -p < ../ruta/scanf_database.sql
+mysql -u root -p --default-character-set=utf8mb4 < database/scanf_database.sql
 npm run dev                   # http://localhost:3000/api/v1/health
 npm test                      # pruebas unitarias
 npm run smoke                 # prueba de punta a punta contra la API local

@@ -34,10 +34,41 @@ const INVALID_TOKEN_CODES = new Set([
   'messaging/invalid-argument',
 ]);
 
+// Avisos para administradores: usan su propio canal de Android ("Administración").
+const ADMIN_TYPES = new Set(['new_report', 'new_message']);
+
 /**
- * Envía un push SOLO de tipo "data" (title, body, type, refId, barcode) a todos los
- * dispositivos de los usuarios indicados. La app lo muestra en su propio canal y,
- * al tocarlo, abre la pantalla correspondiente. Nunca lanza: un fallo de FCM no
+ * Arma el mensaje FCM. Lleva las DOS partes a propósito:
+ *
+ *  - "notification" (título y texto): la dibuja el SISTEMA ANDROID en la barra de notificaciones
+ *    aunque la app esté cerrada o el fabricante del teléfono bloquee procesos en segundo plano.
+ *  - "data" (type, refId, barcode): la lee la app al tocar la notificación para abrir la
+ *    pantalla correcta, y para mostrarla ella misma cuando está abierta.
+ *
+ * Es una función pura (se prueba sin Firebase).
+ */
+export function buildMessage(tokens, { title, body, type, refId = '', barcode = '' }) {
+  const text = { title: String(title), body: String(body) };
+  return {
+    tokens,
+    notification: text,
+    data: {
+      ...text,
+      type: String(type),
+      refId: String(refId ?? ''),
+      barcode: String(barcode ?? ''),
+    },
+    android: {
+      priority: 'high',
+      ttl: 24 * 60 * 60 * 1000, // un aviso de más de un día ya no sirve
+      notification: { channelId: ADMIN_TYPES.has(type) ? 'scanf_admin' : 'scanf_alerts' },
+    },
+  };
+}
+
+/**
+ * Envía el push a todos los dispositivos de los usuarios indicados (ver buildMessage).
+ * Al tocarlo se abre la pantalla correspondiente. Nunca lanza: un fallo de FCM no
  * debe tumbar la operación de negocio que lo originó.
  */
 export async function sendPushToUsers(userIds, { title, body, type, refId = '', barcode = '' }) {
@@ -53,25 +84,15 @@ export async function sendPushToUsers(userIds, { title, body, type, refId = '', 
     const tokens = rows.map((r) => r.fcm_token);
     if (tokens.length === 0) return { sent: 0, failed: 0 };
 
-    const data = {
-      title: String(title),
-      body: String(body),
-      type: String(type),
-      refId: String(refId ?? ''),
-      barcode: String(barcode ?? ''),
-    };
-
     let sent = 0;
     let failed = 0;
     const invalid = [];
 
     for (let i = 0; i < tokens.length; i += 500) {
       const chunk = tokens.slice(i, i + 500);
-      const result = await messaging.sendEachForMulticast({
-        tokens: chunk,
-        data,
-        android: { priority: 'high' },
-      });
+      const result = await messaging.sendEachForMulticast(
+        buildMessage(chunk, { title, body, type, refId, barcode }),
+      );
       sent += result.successCount;
       failed += result.failureCount;
       result.responses.forEach((response, index) => {

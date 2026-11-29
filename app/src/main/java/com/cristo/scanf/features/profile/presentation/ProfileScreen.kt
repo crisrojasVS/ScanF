@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Notifications
@@ -53,6 +54,7 @@ fun ProfileScreen(
     onEditProfile: () -> Unit,
     onOpenReports: () -> Unit,
     onOpenNotifications: () -> Unit,
+    onOpenContact: () -> Unit,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -142,6 +144,13 @@ fun ProfileScreen(
                     iconTint = Orange,
                     label = "Notificaciones",
                     onClick = onOpenNotifications,
+                )
+                // Con sesión iniciada el mensaje queda ligado a tu cuenta: así te avisamos cuando respondan.
+                ProfileRow(
+                    icon = Icons.Filled.Email,
+                    iconTint = Green,
+                    label = "Contáctanos",
+                    onClick = onOpenContact,
                 )
                 ProfileRow(
                     icon = Icons.AutoMirrored.Filled.ExitToApp,

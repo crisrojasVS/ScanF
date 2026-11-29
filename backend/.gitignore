@@ -5,3 +5,7 @@ secrets/
 *firebase-adminsdk*.json
 serviceAccount*.json
 *.log
+
+# Claves privadas (SSH, certificados): NUNCA se suben a Git
+*.pem
+*.key

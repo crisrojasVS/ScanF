@@ -22,3 +22,7 @@ serviceAccount*.json
 .env
 # Configuración de Firebase de la app (cada integrante descarga la suya; ver README)
 app/google-services.json
+
+# Claves privadas (SSH, certificados): NUNCA se suben a Git
+*.pem
+*.key

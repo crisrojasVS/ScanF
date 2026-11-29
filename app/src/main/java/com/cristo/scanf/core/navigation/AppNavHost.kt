@@ -154,6 +154,7 @@ fun AppNavHost(
                     onEditProfile = { navController.navigate(Routes.EDIT_PROFILE) },
                     onOpenReports = { navController.navigate(Routes.MY_REPORTS) },
                     onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                    onOpenContact = { navController.navigate(Routes.CONTACT) },
                 )
             }
             composable(Routes.EDIT_PROFILE) {
