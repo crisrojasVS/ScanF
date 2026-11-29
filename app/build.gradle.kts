@@ -27,8 +27,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // URL base de la API propia (HTTPS en AWS EC2). Cambiar por tu dominio.
-        buildConfigField("String", "BASE_URL", "\"https://scanf-api.duckdns.org/api/v1/\"")
+        // URL base de la API propia (HTTPS en AWS EC2). Debe terminar en "/".
+        buildConfigField("String", "BASE_URL", "\"https://scanf.52-72-205-25.nip.io/api/v1/\"")
     }
 
     buildTypes {

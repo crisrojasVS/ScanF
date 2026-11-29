@@ -9,7 +9,7 @@ Proyecto integrador · Unidad 4 · Desarrollo de aplicaciones móviles (Android 
 | | |
 |---|---|
 | **Integrantes** | _(agrega aquí los nombres de la pareja)_ |
-| **API (HTTPS)** | `https://scanf-api.duckdns.org/api/v1/` _(sustituir por la URL real desplegada en AWS EC2)_ |
+| **API (HTTPS)** | `https://scanf.52-72-205-25.nip.io/api/v1/`  |
 | **Plataforma** | Android 8.0+ (minSdk 26) · Kotlin · Jetpack Compose |
 
 ---
@@ -111,7 +111,7 @@ Coil · Version Catalog (`gradle/libs.versions.toml`).
 1. Clona el repositorio y ábrelo en Android Studio.
 2. **URL de la API:** en `app/build.gradle.kts` cambia el valor de `BASE_URL` por la URL HTTPS de tu API:
    ```kotlin
-   buildConfigField("String", "BASE_URL", "\"https://scanf-api.duckdns.org/api/v1/\"")
+   buildConfigField("String", "BASE_URL", "\"https://scanf.52-72-205-25.nip.io/api/v1/\"")
    ```
 3. _(Opcional, para notificaciones push)_ Crea un proyecto en [Firebase](https://console.firebase.google.com),
    registra la app Android con el paquete `com.cristo.scanf`, descarga **`google-services.json`** y colócalo en `app/`.

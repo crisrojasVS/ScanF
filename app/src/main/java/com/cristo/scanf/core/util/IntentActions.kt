@@ -17,9 +17,13 @@ fun Context.openEmail(to: String, subject: String = ""): Boolean {
 fun Context.openDialer(phone: String): Boolean =
     safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
 
-/** Abre WhatsApp con un mensaje inicial. [phone] en formato internacional sin "+". */
+/**
+ * Abre WhatsApp con un mensaje inicial. wa.me exige solo dígitos con código de país,
+ * así que se quitan el "+", espacios y guiones si el número viene escrito con ellos.
+ */
 fun Context.openWhatsApp(phone: String, message: String = ""): Boolean {
-    val uri = Uri.parse("https://wa.me/$phone?text=${Uri.encode(message)}")
+    val digits = phone.filter(Char::isDigit)
+    val uri = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
     return safeStart(Intent(Intent.ACTION_VIEW, uri))
 }
 
