@@ -41,7 +41,12 @@ const INVALID_TOKEN_CODES = new Set([
  * debe tumbar la operación de negocio que lo originó.
  */
 export async function sendPushToUsers(userIds, { title, body, type, refId = '', barcode = '' }) {
-  if (!messaging || userIds.length === 0) return { sent: 0, failed: 0 };
+  if (userIds.length === 0) return { sent: 0, failed: 0 };
+  if (!messaging) {
+    // Sin Firebase configurado el aviso igual queda en la bandeja; aquí solo se deja constancia.
+    console.log(`[push] omitido (Firebase no configurado): type=${type} usuarios=${userIds.length}`);
+    return { sent: 0, failed: 0 };
+  }
 
   try {
     const rows = await query('SELECT fcm_token FROM device_tokens WHERE user_id IN (?)', [userIds]);

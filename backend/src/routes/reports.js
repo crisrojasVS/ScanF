@@ -3,7 +3,12 @@ import { z } from 'zod';
 import { execute, query, queryOne, transaction } from '../db.js';
 import { asyncHandler, conflict, notFound } from '../errors.js';
 import { authorize, requireAuth } from '../middleware/auth.js';
-import { insertNotifications } from '../services/notificationService.js';
+import {
+  clip,
+  insertNotifications,
+  notifyAdmins,
+  notifyFavoriteHolders,
+} from '../services/notificationService.js';
 import { getProductById } from '../services/productService.js';
 import { sendPushToUsers } from '../services/push.js';
 import { adminReportDto, iso, myReportDto } from '../utils/mappers.js';
@@ -67,13 +72,23 @@ reportsRouter.post(
   authorize('user'),
   asyncHandler(async (req, res) => {
     const { productId, type, description } = createSchema.parse(req.body);
-    if (!(await getProductById(productId))) throw notFound('PRODUCT_NOT_FOUND', 'Producto no encontrado');
+    const product = await getProductById(productId);
+    if (!product) throw notFound('PRODUCT_NOT_FOUND', 'Producto no encontrado');
 
     const result = await execute(
       'INSERT INTO reports (user_id, product_id, type, description) VALUES (?, ?, ?, ?)',
       [req.user.id, productId, type, description],
     );
     res.status(201).json({ id: result.insertId, status: 'pending', createdAt: new Date().toISOString() });
+
+    // Los administradores se enteran al momento de que hay un reporte por revisar.
+    notifyAdmins({
+      title: 'Nuevo reporte pendiente',
+      body: clip(`${product.name}: ${description}`, 120),
+      type: 'new_report',
+      refId: result.insertId,
+      barcode: product.barcode,
+    });
   }),
 );
 
@@ -140,6 +155,7 @@ reportsRouter.patch(
         throw conflict('REPORT_ALREADY_CLOSED', 'Este reporte ya fue revisado');
       }
 
+      let productChanged = false;
       if (status === 'resolved' && productChanges) {
         const sets = [];
         const params = [];
@@ -155,6 +171,7 @@ reportsRouter.patch(
             `UPDATE products SET ${sets.join(', ')}, source = 'manual', updated_by = ? WHERE id = ?`,
             [...params, req.user.id, report.product_id],
           );
+          productChanged = true;
         }
       }
 
@@ -172,7 +189,14 @@ reportsRouter.patch(
         refId: id,
       });
 
-      return { userId: report.user_id, barcode: report.barcode, title };
+      return {
+        userId: report.user_id,
+        barcode: report.barcode,
+        title,
+        productChanged,
+        productId: report.product_id,
+        productName: report.product_name,
+      };
     });
 
     // El push va después de confirmar la transacción; si FCM falla, el reporte ya quedó resuelto.
@@ -183,6 +207,16 @@ reportsRouter.patch(
       refId: id,
       barcode: outcome.barcode,
     });
+
+    // Si se corrigieron valores, también se avisa a quienes tienen el producto en favoritos
+    // (menos a quien reportó, que ya recibió su propio aviso).
+    if (outcome.productChanged) {
+      notifyFavoriteHolders(outcome.productId, {
+        name: outcome.productName,
+        barcode: outcome.barcode,
+        excludeUserIds: [outcome.userId],
+      });
+    }
 
     res.json({ id, status, resolvedAt: iso(new Date()) });
   }),

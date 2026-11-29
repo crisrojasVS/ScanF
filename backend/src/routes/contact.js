@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { execute, query, queryOne } from '../db.js';
 import { asyncHandler, badRequest, notFound } from '../errors.js';
 import { adminOnly, optionalAuth } from '../middleware/auth.js';
+import { clip, notifyAdmins, notifyUsers } from '../services/notificationService.js';
 import { contactDto } from '../utils/mappers.js';
 import { emailSchema, nameSchema, parseId, parsePagination } from '../utils/validation.js';
 
@@ -56,6 +57,14 @@ contactRouter.post(
       [req.user?.id ?? null, name, email, subject, message],
     );
     res.status(201).json({ id: result.insertId, status: 'new' });
+
+    // Los administradores se enteran al momento de que llegó un mensaje.
+    notifyAdmins({
+      title: 'Nuevo mensaje de Contáctame',
+      body: clip(`${name}: ${subject}`, 120),
+      type: 'new_message',
+      refId: result.insertId,
+    });
   }),
 );
 
@@ -87,6 +96,9 @@ contactRouter.patch(
     const id = parseId(req.params.id);
     const body = updateSchema.parse(req.body);
 
+    const existing = await queryOne('SELECT * FROM contact_messages WHERE id = ?', [id]);
+    if (!existing) throw notFound('NOT_FOUND', 'Mensaje no encontrado');
+
     const sets = [];
     const params = [];
     if (body.status !== undefined) {
@@ -100,8 +112,20 @@ contactRouter.patch(
     await execute(`UPDATE contact_messages SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
 
     const row = await queryOne('SELECT * FROM contact_messages WHERE id = ?', [id]);
-    if (!row) throw notFound('NOT_FOUND', 'Mensaje no encontrado');
     res.json(contactDto(row));
+
+    // Si quien escribió tenía sesión y el admin guardó una respuesta nueva, se le avisa.
+    // (Los mensajes enviados sin sesión no se pueden notificar: no hay a quién.)
+    const newResponse = body.adminResponse?.trim();
+    if (newResponse && existing.user_id && newResponse !== existing.admin_response) {
+      notifyUsers([existing.user_id], {
+        title: 'Respondimos a tu mensaje',
+        body: clip(newResponse, 300),
+        inboxType: 'system',
+        pushType: 'contact_replied',
+        refId: id,
+      });
+    }
   }),
 );
 

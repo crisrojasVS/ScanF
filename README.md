@@ -45,7 +45,7 @@ ejecución (con manejo de rechazo y de rechazo permanente → enlace a Ajustes) 
 
 ### Notificaciones push (Firebase Cloud Messaging)
 - El dispositivo se **registra en la API al iniciar sesión** (`POST /devices`) y se **desasocia al cerrar sesión**.
-- El **backend** envía el push con Firebase Admin SDK ante eventos reales: el admin resuelve un reporte o envía una alerta de producto.
+- El **backend** envía el push con Firebase Admin SDK ante eventos reales: el admin resuelve un reporte, cambia la información nutricional de un producto que tienes en favoritos, responde tu mensaje de Contáctame o envía una alerta; y los administradores reciben un aviso cuando llega un reporte o un mensaje nuevo.
 - Canal propio `scanf_alerts`; el permiso `POST_NOTIFICATIONS` (Android 13+) se pide en contexto, nunca al abrir la app.
 - Al tocar la notificación se abre la pantalla correspondiente (Mis reportes o la ficha del producto).
 - La cuenta de servicio de Firebase **solo vive en el servidor**, nunca en la app ni en este repositorio.
@@ -147,7 +147,7 @@ Los fakes están en `app/src/test/java/com/cristo/scanf/testutil/`.
 
 - **API REST propia** (Node.js + Express) en la carpeta [`backend/`](backend/), con **JWT**, autorización por rol y
   JSON consistente, desplegada detrás de **HTTPS** (Nginx + Let's Encrypt) en **AWS EC2**, junto con su base de datos **MySQL**.
-  Guía de despliegue paso a paso: [`backend/DEPLOY.md`](backend/DEPLOY.md). Prueba de punta a punta: `npm run smoke` (84 comprobaciones).
+  Guía de despliegue paso a paso: [`backend/DEPLOY.md`](backend/DEPLOY.md). Prueba de punta a punta: `npm run smoke` (96 comprobaciones).
 - **Base de datos:** `scanf_database.sql` (10 tablas: usuarios, productos, escaneos, favoritos, reportes,
   dispositivos, notificaciones, mensajes de contacto y listas de compras, con datos de ejemplo).
 - **Endpoints:** `ScanF_API_Endpoints.docx` documenta los 54 endpoints, los códigos HTTP, el formato de error,

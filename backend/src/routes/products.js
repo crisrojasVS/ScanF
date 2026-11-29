@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { execute, isDuplicate, query } from '../db.js';
 import { asyncHandler, conflict, notFound } from '../errors.js';
 import { authorize, requireAuth } from '../middleware/auth.js';
+import { notifyFavoriteHolders } from '../services/notificationService.js';
 import { getProductById, requireProductByBarcode } from '../services/productService.js';
 import { productDto } from '../utils/mappers.js';
 import { barcodeSchema, likeTerm, nutrientSchema, parseId, parsePagination } from '../utils/validation.js';
@@ -38,6 +39,11 @@ const productSchema = z.object({
     .nullish(),
   ingredients: optionalText(5000),
 });
+
+/** Campos cuyo cambio justifica avisar a los usuarios que tienen el producto en favoritos. */
+const NUTRITION_FIELDS = [
+  'nutriscore', 'nova_group', 'calories_100g', 'fat_100g', 'sugars_100g', 'salt_100g', 'proteins_100g',
+];
 
 const columns = (p, userId) => [
   p.barcode, p.name, p.brand, p.quantity, p.imageUrl, p.nutriscore ?? null, p.novaGroup ?? null,
@@ -119,20 +125,31 @@ productsRouter.put(
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
     const product = productSchema.parse(req.body);
+
+    const before = await getProductById(id);
+    if (!before) throw notFound('PRODUCT_NOT_FOUND', 'Producto no encontrado');
+
     try {
-      const result = await execute(
+      await execute(
         `UPDATE products SET barcode = ?, name = ?, brand = ?, quantity = ?, image_url = ?,
            nutriscore = ?, nova_group = ?, calories_100g = ?, fat_100g = ?, sugars_100g = ?,
            salt_100g = ?, proteins_100g = ?, ingredients = ?, source = 'manual', updated_by = ?
          WHERE id = ?`,
         [...columns(product, req.user.id), id],
       );
-      if (result.affectedRows === 0) throw notFound('PRODUCT_NOT_FOUND', 'Producto no encontrado');
     } catch (error) {
       if (isDuplicate(error)) throw conflict('BARCODE_EXISTS', 'Ya existe un producto con ese código de barras');
       throw error;
     }
-    res.json(productDto(await getProductById(id)));
+
+    const after = await getProductById(id);
+    res.json(productDto(after));
+
+    // Si cambió la información nutricional, se avisa a quienes lo tienen en favoritos.
+    const nutritionChanged = NUTRITION_FIELDS.some((field) => before[field] !== after[field]);
+    if (nutritionChanged) {
+      notifyFavoriteHolders(id, { name: after.name, barcode: after.barcode });
+    }
   }),
 );
 

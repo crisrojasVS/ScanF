@@ -318,6 +318,91 @@ async function main() {
   check('alerta de un producto inexistente = 404', alertUnknown.status === 404);
 
   // --------------------------------------------------------------------------------
+  section('Avisos útiles (bandeja de notificaciones)');
+  // Los avisos se envían en segundo plano después de responder: se espera a que aparezcan.
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const bandeja = async (token) => (await api('GET', '/notifications', { token })).json?.data ?? [];
+  const waitUntil = async (condition, ms = 5000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (await condition()) return true;
+      await sleep(250);
+    }
+    return false;
+  };
+  const count = async (token, predicate) => (await bandeja(token)).filter(predicate).length;
+
+  // 1) El admin responde un mensaje de Contáctame enviado con sesión -> el usuario recibe la respuesta
+  const myContact = await api('POST', '/contact', {
+    token: me,
+    body: { name: 'Ana', email, subject: 'Duda de prueba', message: 'Quisiera saber más sobre los alérgenos.' },
+  });
+  const isReply = (n) => n.title === 'Respondimos a tu mensaje';
+  await api('PATCH', `/contact/${myContact.json.id}`, {
+    token: adminToken, body: { status: 'answered', adminResponse: 'Claro, pronto habrá filtro de alérgenos.' },
+  });
+  check('responder un Contáctame hecho con sesión avisa al usuario',
+    await waitUntil(async () => (await count(me, isReply)) === 1));
+  const replyNotif = (await bandeja(me)).find(isReply);
+  check('el aviso trae la respuesta y es de tipo system', replyNotif?.type === 'system' && replyNotif.body.includes('filtro de alérgenos'), JSON.stringify(replyNotif));
+  await api('PATCH', `/contact/${myContact.json.id}`, { token: adminToken, body: { status: 'answered', adminResponse: 'Claro, pronto habrá filtro de alérgenos.' } });
+  await sleep(1200);
+  check('guardar la MISMA respuesta otra vez no duplica el aviso', (await count(me, isReply)) === 1);
+  await api('DELETE', `/contact/${myContact.json.id}`, { token: adminToken });
+
+  const anonContact = await api('POST', '/contact', { body: { name: 'Anónimo', email: 'anon@correo.com', subject: 'Sin sesión', message: 'Mensaje enviado sin iniciar sesión.' } });
+  const anonReply = await api('PATCH', `/contact/${anonContact.json.id}`, { token: adminToken, body: { status: 'answered', adminResponse: 'Gracias por escribir.' } });
+  check('responder un mensaje sin sesión funciona (no hay a quién avisar)', anonReply.status === 200);
+  await api('DELETE', `/contact/${anonContact.json.id}`, { token: adminToken });
+
+  // 2) Cambia la información de un producto -> avisa a quienes lo tienen en favoritos
+  const otherEmail = `otro${unique}@scanf.test`;
+  await api('POST', '/auth/register', { body: { name: 'Otro Usuario', email: otherEmail, password: 'secreto1' } });
+  const other = (await login({ email: otherEmail, password: 'secreto1' })).token;
+  const pBarcode = `77${unique}`.padEnd(13, '3').slice(0, 13);
+  const base = { barcode: pBarcode, name: 'Producto para avisos', nutriscore: 'C', novaGroup: 3, nutrition: { calories100g: 200, sugars100g: 10 } };
+  const prodP = await api('POST', '/products', { token: adminToken, body: base });
+  const pid = prodP.json.id;
+  for (const token of [me, other]) {
+    await api('POST', '/scans', { token, body: { barcode: pBarcode } });
+    await api('POST', '/favorites', { token, body: { productId: pid } });
+  }
+  const isUpdate = (n) => n.title === 'Actualizamos un producto que te gusta' && n.barcode === pBarcode;
+
+  await api('PUT', `/products/${pid}`, { token: adminToken, body: { ...base, name: 'Producto para avisos (renombrado)' } });
+  await sleep(1500);
+  check('editar solo el nombre NO avisa a favoritos', (await count(me, isUpdate)) === 0);
+
+  await api('PUT', `/products/${pid}`, { token: adminToken, body: { ...base, nutriscore: 'B', nutrition: { calories100g: 200, sugars100g: 6 } } });
+  check('cambiar valores nutricionales avisa a quien lo tiene en favoritos',
+    await waitUntil(async () => (await count(me, isUpdate)) === 1 && (await count(other, isUpdate)) === 1));
+  const updNotif = (await bandeja(me)).find(isUpdate);
+  check("el aviso es product_alert con refId del producto y su código", updNotif?.type === "product_alert" && updNotif.refId === pid && updNotif.barcode === pBarcode, JSON.stringify(updNotif));
+
+  // 3) Reporte resuelto con correcciones: avisa al que reportó (su propio aviso) y a los demás favoritos
+  const rep2 = await api('POST', '/reports', {
+    token: me, body: { productId: pid, type: 'wrong_nutrition', description: 'Las calorías no coinciden con la etiqueta.' },
+  });
+  await api('PATCH', `/reports/${rep2.json.id}/resolve`, {
+    token: adminToken, body: { status: 'resolved', adminResponse: 'Corregido, gracias.', productChanges: { calories100g: 150 } },
+  });
+  check('quien NO reportó recibe el aviso de producto actualizado',
+    await waitUntil(async () => (await count(other, isUpdate)) === 2));
+  check('quien reportó recibe su aviso de reporte y NO el de producto actualizado',
+    (await count(me, (n) => n.type === 'report_resolved')) >= 1 && (await count(me, isUpdate)) === 1);
+
+  // 4) Rechazar un reporte no toca el producto -> no avisa a favoritos
+  const rep3 = await api('POST', '/reports', { token: me, body: { productId: pid, type: 'other', description: 'Reporte que será rechazado.' } });
+  await api('PATCH', `/reports/${rep3.json.id}/resolve`, { token: adminToken, body: { status: 'rejected', adminResponse: 'No procede.', productChanges: { calories100g: 1 } } });
+  await sleep(1500);
+  check('rechazar un reporte no avisa a favoritos ni cambia el producto',
+    (await count(other, isUpdate)) === 2 && (await api('GET', `/products/${pid}`, { token: me })).json?.nutrition?.calories100g === 150);
+
+  const delP = await api('DELETE', `/products/${pid}`, { token: adminToken });
+  check('limpieza del producto de prueba = 204', delP.status === 204);
+  check('limpieza del segundo usuario = 204', (await api('DELETE', '/users/me', { token: other })).status === 204);
+
+  // --------------------------------------------------------------------------------
   section('Limpieza');
   const cleanup = await api('DELETE', '/users/me', { token: me });
   check('DELETE /users/me (usuario de prueba) = 204', cleanup.status === 204);

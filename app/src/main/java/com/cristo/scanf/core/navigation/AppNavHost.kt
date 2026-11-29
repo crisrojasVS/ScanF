@@ -62,13 +62,17 @@ fun AppNavHost(
     val pendingRoute by viewModel.pendingRoute.collectAsStateWithLifecycle()
     LaunchedEffect(state.status, pendingRoute) {
         val route = pendingRoute ?: return@LaunchedEffect
+        // Cada rol solo puede ir a sus propias pantallas: un aviso de otro rol se descarta.
         when (state.status) {
             SessionStatus.USER -> {
-                navController.navigate(route)
+                if (!Routes.isAdminRoute(route)) navController.navigate(route)
                 viewModel.onDeepLinkConsumed()
             }
-            SessionStatus.ADMIN -> viewModel.onDeepLinkConsumed()
-            else -> Unit // se conserva hasta que el usuario inicie sesión
+            SessionStatus.ADMIN -> {
+                if (Routes.isAdminRoute(route)) navController.navigateAdminTab(route)
+                viewModel.onDeepLinkConsumed()
+            }
+            else -> Unit // se conserva hasta que haya una sesión
         }
     }
 

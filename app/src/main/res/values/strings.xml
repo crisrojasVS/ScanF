@@ -2,5 +2,7 @@
     <string name="app_name">ScanF</string>
     <string name="notification_channel_id">scanf_alerts</string>
     <string name="notification_channel_name">Avisos de ScanF</string>
-    <string name="notification_channel_description">Respuestas a tus reportes y alertas de productos</string>
+    <string name="notification_channel_description">Respuestas a tus reportes y mensajes, y alertas de productos</string>
+    <string name="notification_channel_admin_name">Administración</string>
+    <string name="notification_channel_admin_description">Nuevos reportes y mensajes de Contáctame que requieren revisión</string>
 </resources>

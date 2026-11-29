@@ -20,8 +20,17 @@ object PushExtras {
     const val REF_ID = "refId"
     const val BARCODE = "barcode"
 
+    // Para usuarios
     const val TYPE_REPORT_RESOLVED = "report_resolved"
     const val TYPE_PRODUCT_ALERT = "product_alert"
+    const val TYPE_CONTACT_REPLIED = "contact_replied"
+
+    // Para administradores
+    const val TYPE_NEW_REPORT = "new_report"
+    const val TYPE_NEW_MESSAGE = "new_message"
+
+    /** Los avisos de administración van a su propio canal, para poder silenciarlos aparte. */
+    fun isAdminType(type: String?): Boolean = type == TYPE_NEW_REPORT || type == TYPE_NEW_MESSAGE
 }
 
 /** Crea el canal propio de ScanF y muestra las notificaciones. */
@@ -30,19 +39,26 @@ class NotificationHelper @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     init {
-        createChannel()
+        createChannels()
     }
 
-    private fun createChannel() {
+    private fun createChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.notification_channel_name),
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-            description = context.getString(R.string.notification_channel_description)
-        }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.notification_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { description = context.getString(R.string.notification_channel_description) },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                ADMIN_CHANNEL_ID,
+                context.getString(R.string.notification_channel_admin_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { description = context.getString(R.string.notification_channel_admin_description) },
+        )
     }
 
     /** Muestra la notificación. Al tocarla se abre la pantalla que corresponde al [type]. */
@@ -65,7 +81,8 @@ class NotificationHelper @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val channelId = if (PushExtras.isAdminType(type)) ADMIN_CHANNEL_ID else CHANNEL_ID
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_scanf)
             .setContentTitle(title)
             .setContentText(body)
@@ -81,5 +98,6 @@ class NotificationHelper @Inject constructor(
 
     companion object {
         const val CHANNEL_ID = "scanf_alerts"
+        const val ADMIN_CHANNEL_ID = "scanf_admin"
     }
 }
