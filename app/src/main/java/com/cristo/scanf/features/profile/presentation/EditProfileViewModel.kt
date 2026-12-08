@@ -8,6 +8,9 @@ import com.cristo.scanf.core.common.toMessage
 import com.cristo.scanf.features.auth.domain.usecase.ObserveSessionUseCase
 import com.cristo.scanf.features.profile.domain.usecase.ChangePasswordUseCase
 import com.cristo.scanf.features.profile.domain.usecase.UpdateProfileUseCase
+import com.cristo.scanf.features.security.domain.model.BiometricResult
+import com.cristo.scanf.features.security.domain.model.allowsProceeding
+import com.cristo.scanf.features.security.domain.usecase.AuthenticateUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +44,7 @@ class EditProfileViewModel @Inject constructor(
     observeSession: ObserveSessionUseCase,
     private val updateProfile: UpdateProfileUseCase,
     private val changePassword: ChangePasswordUseCase,
+    private val authenticate: AuthenticateUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(EditProfileUiState())
@@ -114,6 +118,17 @@ class EditProfileViewModel @Inject constructor(
 
         _uiState.update { it.copy(isSavingPassword = true, errorMessage = null) }
         viewModelScope.launch {
+            // Acción sensible: se confirma con huella/rostro/PIN (si el teléfono lo permite).
+            val auth = authenticate("Cambiar contraseña", "Confirma tu identidad para continuar")
+            if (!auth.allowsProceeding) {
+                _uiState.update {
+                    it.copy(
+                        isSavingPassword = false,
+                        errorMessage = if (auth is BiometricResult.Error) auth.message else "Verificación cancelada",
+                    )
+                }
+                return@launch
+            }
             when (val result = changePassword(s.currentPassword, s.newPassword)) {
                 is AppResult.Success -> _uiState.update {
                     it.copy(

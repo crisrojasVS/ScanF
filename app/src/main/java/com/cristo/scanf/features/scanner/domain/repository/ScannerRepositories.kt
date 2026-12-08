@@ -16,8 +16,3 @@ interface TorchRepository {
     val isAvailable: Boolean
     fun setTorch(enabled: Boolean)
 }
-
-/** Hardware 3: vibrador, confirma que se leyó un código. */
-interface HapticRepository {
-    fun vibrateScanSuccess()
-}

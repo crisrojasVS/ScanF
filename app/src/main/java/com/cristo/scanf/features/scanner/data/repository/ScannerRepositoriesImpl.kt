@@ -1,9 +1,7 @@
 package com.cristo.scanf.features.scanner.data.repository
 
 import com.cristo.scanf.features.scanner.data.datasource.CameraScannerDataSource
-import com.cristo.scanf.features.scanner.data.datasource.VibrationDataSource
 import com.cristo.scanf.features.scanner.domain.hardware.CameraPreviewBinder
-import com.cristo.scanf.features.scanner.domain.repository.HapticRepository
 import com.cristo.scanf.features.scanner.domain.repository.ScannerRepository
 import com.cristo.scanf.features.scanner.domain.repository.TorchRepository
 import javax.inject.Inject
@@ -24,11 +22,4 @@ class TorchRepositoryImpl @Inject constructor(
 ) : TorchRepository {
     override val isAvailable: Boolean get() = camera.hasFlash
     override fun setTorch(enabled: Boolean) = camera.setTorch(enabled)
-}
-
-@Singleton
-class HapticRepositoryImpl @Inject constructor(
-    private val vibration: VibrationDataSource,
-) : HapticRepository {
-    override fun vibrateScanSuccess() = vibration.vibrate(80)
 }

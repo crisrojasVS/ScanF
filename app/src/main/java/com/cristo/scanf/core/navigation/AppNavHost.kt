@@ -42,6 +42,7 @@ import com.cristo.scanf.features.lists.presentation.ListsScreen
 import com.cristo.scanf.features.profile.presentation.ProfileScreen
 import com.cristo.scanf.features.product.presentation.ProductDetailScreen
 import com.cristo.scanf.features.scanner.presentation.ScannerScreen
+import com.cristo.scanf.features.security.presentation.LockScreen
 
 @Composable
 fun AppNavHost(
@@ -270,6 +271,11 @@ fun AppNavHost(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding(),
         )
+
+        // Cubre toda la app mientras esté bloqueada (huella/rostro/PIN).
+        if (state.locked) {
+            LockScreen()
+        }
     }
 }
 

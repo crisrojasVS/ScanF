@@ -13,6 +13,7 @@ import com.cristo.scanf.features.auth.data.remote.AuthApi
 import com.cristo.scanf.features.auth.data.remote.dto.LoginRequestDto
 import com.cristo.scanf.features.auth.data.remote.dto.RegisterRequestDto
 import com.cristo.scanf.features.auth.domain.repository.AuthRepository
+import com.cristo.scanf.features.security.domain.repository.AppLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -24,12 +25,17 @@ class AuthRepositoryImpl @Inject constructor(
     private val sessionStorage: SessionStorage,
     private val sessionEvents: SessionEvents,
     private val dataCleaner: SessionDataCleaner,
+    private val appLock: AppLock,
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): AppResult<UserSession> =
         safeApiCall { api.login(LoginRequestDto(email = email, password = password)) }
             .map { it.toSession() }
-            .onSuccess { sessionStorage.save(it) }
+            .onSuccess {
+                // Iniciar sesión ya es una verificación: no se vuelve a pedir la huella.
+                appLock.markUnlocked()
+                sessionStorage.save(it)
+            }
 
     override suspend fun register(name: String, email: String, password: String): AppResult<Unit> =
         safeApiCall {

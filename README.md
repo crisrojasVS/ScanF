@@ -20,7 +20,7 @@ Tres procesos de negocio entre dos roles:
 
 | Proceso | Usuario | Administrador |
 |---|---|---|
-| **1. Escaneo y consulta** | Escanea con la cámara (con linterna y vibración) o escribe el código; ve la ficha del producto; historial, búsqueda y favoritos (con caché sin conexión) | Gestiona el catálogo de productos (crear, editar, eliminar) |
+| **1. Escaneo y consulta** | Escanea con la cámara (con linterna) o escribe el código; ve la ficha del producto; historial, búsqueda y favoritos (con caché sin conexión) | Gestiona el catálogo de productos (crear, editar, eliminar) |
 | **2. Listas de compras** | Crea listas, agrega productos escaneándolos, marca lo comprado y ve el Nutri-Score de cada artículo | — |
 | **3. Moderación de datos** | Reporta un dato incorrecto y recibe una notificación push cuando se revisa | Resuelve o rechaza reportes (puede corregir los valores del producto), atiende mensajes de Contáctame, gestiona usuarios y envía alertas push |
 
@@ -38,10 +38,11 @@ abre correo, teléfono o WhatsApp con Intents).
 |---|---|---|
 | **Cámara** (CameraX + ML Kit) | Lee el código de barras | `features/scanner/data/datasource/CameraScannerDataSource` |
 | **Flash (linterna)** | Escanear con poca luz | mismo data source, expuesto por `TorchRepository` |
-| **Vibrador** | Confirma la lectura | `features/scanner/data/datasource/VibrationDataSource` |
+| **Huella / rostro** (BiometricPrompt) | Bloquea la app (siempre al admin, opcional al usuario desde *Perfil*) y confirma cambiar contraseña / eliminar usuarios | `features/security` (`BiometricDataSource`, `AppLockImpl`) |
 
 Cada uno está detrás de una interfaz de dominio, se usa desde casos de uso, pide el permiso en tiempo de
-ejecución (con manejo de rechazo y de rechazo permanente → enlace a Ajustes) y se libera al salir de la pantalla.
+ejecución cuando hace falta (con manejo de rechazo y de rechazo permanente → enlace a Ajustes) y se libera al salir de la pantalla.
+Si el teléfono no tiene huella/PIN registrado, la app no se bloquea (nadie queda fuera de su cuenta).
 
 ### Notificaciones push (Firebase Cloud Messaging)
 - El dispositivo se **registra en la API al iniciar sesión** (`POST /devices`) y se **desasocia al cerrar sesión**.

@@ -13,7 +13,6 @@ import com.cristo.scanf.features.scanner.domain.usecase.GetCameraPreviewUseCase
 import com.cristo.scanf.features.scanner.domain.usecase.IsTorchAvailableUseCase
 import com.cristo.scanf.features.scanner.domain.usecase.ObserveBarcodesUseCase
 import com.cristo.scanf.features.scanner.domain.usecase.SetTorchUseCase
-import com.cristo.scanf.features.scanner.domain.usecase.VibrateOnScanUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -52,7 +51,6 @@ class ScannerViewModel @Inject constructor(
     getCameraPreview: GetCameraPreviewUseCase,
     isTorchAvailable: IsTorchAvailableUseCase,
     private val setTorch: SetTorchUseCase,
-    private val vibrateOnScan: VibrateOnScanUseCase,
     private val scanProduct: ScanProductUseCase,
 ) : ViewModel() {
 
@@ -109,7 +107,6 @@ class ScannerViewModel @Inject constructor(
         lastCode = code
         lastCodeTime = now
 
-        vibrateOnScan()
         processCode(code)
     }
 

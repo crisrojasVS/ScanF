@@ -12,6 +12,9 @@ import com.cristo.scanf.features.admin.domain.usecase.DeleteUserUseCase
 import com.cristo.scanf.features.admin.domain.usecase.GetUsersUseCase
 import com.cristo.scanf.features.admin.domain.usecase.UpdateUserUseCase
 import com.cristo.scanf.features.auth.domain.usecase.ObserveSessionUseCase
+import com.cristo.scanf.features.security.domain.model.BiometricResult
+import com.cristo.scanf.features.security.domain.model.allowsProceeding
+import com.cristo.scanf.features.security.domain.usecase.AuthenticateUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,7 @@ class AdminUsersViewModel @Inject constructor(
     private val createUser: CreateUserUseCase,
     private val updateUser: UpdateUserUseCase,
     private val deleteUser: DeleteUserUseCase,
+    private val authenticate: AuthenticateUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AdminUsersUiState())
@@ -114,6 +118,14 @@ class AdminUsersViewModel @Inject constructor(
         val target = _uiState.value.deleteTarget ?: return
         _uiState.update { it.copy(deleteTarget = null) }
         viewModelScope.launch {
+            // Acción destructiva: se confirma con huella/rostro/PIN (si el teléfono lo permite).
+            val auth = authenticate("Eliminar usuario", "Confirma tu identidad para continuar")
+            if (!auth.allowsProceeding) {
+                _uiState.update {
+                    it.copy(message = if (auth is BiometricResult.Error) auth.message else "Verificación cancelada")
+                }
+                return@launch
+            }
             when (val result = deleteUser(target.id)) {
                 is AppResult.Success -> _uiState.update { s -> s.copy(users = s.users.filterNot { it.id == target.id }) }
                 is AppResult.Failure -> _uiState.update { it.copy(message = result.error.toMessage()) }

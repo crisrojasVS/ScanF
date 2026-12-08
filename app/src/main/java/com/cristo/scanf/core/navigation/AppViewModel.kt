@@ -7,6 +7,7 @@ import com.cristo.scanf.features.auth.domain.usecase.LogoutUseCase
 import com.cristo.scanf.features.auth.domain.usecase.ObserveSessionExpiredUseCase
 import com.cristo.scanf.features.auth.domain.usecase.ObserveSessionUseCase
 import com.cristo.scanf.features.notifications.domain.usecase.RegisterDeviceUseCase
+import com.cristo.scanf.features.security.domain.usecase.ObserveAppLockedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,8 @@ enum class SessionStatus { LOADING, LOGGED_OUT, USER, ADMIN }
 data class AppUiState(
     val status: SessionStatus = SessionStatus.LOADING,
     val sessionExpired: Boolean = false,
+    /** La app está bloqueada: se muestra la pantalla de verificación. */
+    val locked: Boolean = false,
 )
 
 /**
@@ -36,6 +39,7 @@ class AppViewModel @Inject constructor(
     private val registerDevice: RegisterDeviceUseCase,
     private val logoutUseCase: LogoutUseCase,
     private val deepLinkHandler: DeepLinkHandler,
+    observeAppLocked: ObserveAppLockedUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AppUiState())
@@ -64,6 +68,10 @@ class AppViewModel @Inject constructor(
                     viewModelScope.launch { registerDevice() }
                 }
             }
+            .launchIn(viewModelScope)
+
+        observeAppLocked()
+            .onEach { locked -> _uiState.update { it.copy(locked = locked) } }
             .launchIn(viewModelScope)
 
         observeSessionExpired()
