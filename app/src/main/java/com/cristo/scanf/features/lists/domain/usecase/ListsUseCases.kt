@@ -9,6 +9,7 @@ import com.cristo.scanf.features.lists.domain.model.MIN_ITEM_QUANTITY
 import com.cristo.scanf.features.lists.domain.model.ShoppingList
 import com.cristo.scanf.features.lists.domain.model.ShoppingListDetail
 import com.cristo.scanf.features.lists.domain.repository.ListsRepository
+import com.cristo.scanf.features.voice.domain.usecase.SpokenItemsParser
 import javax.inject.Inject
 
 class GetListsUseCase @Inject constructor(private val repository: ListsRepository) {
@@ -65,4 +66,24 @@ class RemoveItemUseCase @Inject constructor(private val repository: ListsReposit
 
 class ClearCheckedItemsUseCase @Inject constructor(private val repository: ListsRepository) {
     suspend operator fun invoke(listId: Int): AppResult<Unit> = repository.clearChecked(listId)
+}
+
+/** Agrega a la lista cada artículo de una frase dictada. Devuelve los agregados. */
+class AddSpokenItemsUseCase @Inject constructor(private val repository: ListsRepository) {
+    suspend operator fun invoke(listId: Int, spoken: String): AppResult<List<ListItem>> {
+        val names = SpokenItemsParser.parse(spoken)
+        if (names.isEmpty()) {
+            return AppResult.Failure(AppError.Server(400, "No entendí qué agregar. Di por ejemplo: leche, pan y huevos"))
+        }
+        val added = mutableListOf<ListItem>()
+        var firstFailure: AppResult.Failure? = null
+        for (name in names) {
+            when (val result = repository.addItemByName(listId, name)) {
+                is AppResult.Success -> added += result.data
+                is AppResult.Failure -> if (firstFailure == null) firstFailure = result
+            }
+        }
+        // Si al menos uno se agregó es un éxito parcial; solo falla si no entró ninguno.
+        return if (added.isEmpty() && firstFailure != null) firstFailure else AppResult.Success(added)
+    }
 }

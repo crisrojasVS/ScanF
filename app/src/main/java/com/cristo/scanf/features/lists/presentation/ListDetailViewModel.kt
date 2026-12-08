@@ -15,8 +15,14 @@ import com.cristo.scanf.features.lists.domain.usecase.GetListDetailUseCase
 import com.cristo.scanf.features.lists.domain.usecase.RemoveItemUseCase
 import com.cristo.scanf.features.lists.domain.usecase.RenameListUseCase
 import com.cristo.scanf.features.lists.domain.usecase.SetItemCheckedUseCase
+import com.cristo.scanf.features.lists.domain.usecase.AddSpokenItemsUseCase
+import com.cristo.scanf.features.voice.domain.model.SpeechError
+import com.cristo.scanf.features.voice.domain.model.SpeechEvent
+import com.cristo.scanf.features.voice.domain.usecase.IsSpeechAvailableUseCase
+import com.cristo.scanf.features.voice.domain.usecase.ListenToSpeechUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +41,10 @@ data class ListDetailUiState(
     val dialogText: String = "",
     val dialogError: String? = null,
     val isDialogBusy: Boolean = false,
+    // Dictado por voz
+    val isListening: Boolean = false,
+    val heardText: String = "",
+    val isAddingSpoken: Boolean = false,
 ) {
     val checkedCount: Int get() = items.count { it.isChecked }
 }
@@ -49,6 +59,9 @@ class ListDetailViewModel @Inject constructor(
     private val changeQuantity: ChangeItemQuantityUseCase,
     private val removeItem: RemoveItemUseCase,
     private val clearChecked: ClearCheckedItemsUseCase,
+    private val listenToSpeech: ListenToSpeechUseCase,
+    private val isSpeechAvailable: IsSpeechAvailableUseCase,
+    private val addSpokenItems: AddSpokenItemsUseCase,
 ) : ViewModel() {
 
     val listId: Int = checkNotNull(savedStateHandle["listId"])
@@ -174,6 +187,72 @@ class ListDetailViewModel @Inject constructor(
                 ListDialog.NONE -> _uiState.update { it.copy(isDialogBusy = false) }
             }
         }
+    }
+
+    // --- Dictado por voz (micrófono) ------------------------------------
+
+    private var voiceJob: Job? = null
+
+    /** Abre el micrófono. La pantalla ya verificó el permiso RECORD_AUDIO. */
+    fun onVoiceStart() {
+        if (voiceJob?.isActive == true || _uiState.value.isAddingSpoken) return
+        if (!isSpeechAvailable()) {
+            _uiState.update { it.copy(message = SpeechError.UNAVAILABLE.message) }
+            return
+        }
+        _uiState.update { it.copy(isListening = true, heardText = "") }
+        voiceJob = viewModelScope.launch {
+            try {
+                listenToSpeech().collect { event ->
+                    when (event) {
+                        SpeechEvent.Listening -> Unit
+                        is SpeechEvent.Partial -> _uiState.update { it.copy(heardText = event.text) }
+                        is SpeechEvent.Final -> {
+                            _uiState.update { it.copy(isListening = false, heardText = event.text, isAddingSpoken = true) }
+                            addHeardItems(event.text)
+                        }
+                        is SpeechEvent.Error -> _uiState.update {
+                            it.copy(isListening = false, message = event.reason.message)
+                        }
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(isListening = false) }
+            }
+        }
+    }
+
+    /** Cancelar el dictado o salir de la pantalla: apaga el micrófono. */
+    fun onVoiceStop() {
+        voiceJob?.cancel()
+        voiceJob = null
+        _uiState.update { it.copy(isListening = false) }
+    }
+
+    fun onVoicePermissionDenied() =
+        _uiState.update { it.copy(message = "Sin permiso del micrófono no se puede dictar") }
+
+    private suspend fun addHeardItems(text: String) {
+        when (val result = addSpokenItems(listId, text)) {
+            is AppResult.Success -> {
+                val added = result.data
+                _uiState.update {
+                    it.copy(
+                        items = (it.items.filterNot { i -> added.any { a -> a.id == i.id } } + added).ordered(),
+                        isAddingSpoken = false,
+                        message = if (added.size == 1) "Agregado: ${added.first().name}" else "Se agregaron ${added.size} artículos",
+                    )
+                }
+            }
+            is AppResult.Failure -> _uiState.update {
+                it.copy(isAddingSpoken = false, message = result.error.toMessage())
+            }
+        }
+    }
+
+    override fun onCleared() {
+        voiceJob?.cancel()
+        super.onCleared()
     }
 
     fun onMessageShown() = _uiState.update { it.copy(message = null) }

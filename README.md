@@ -33,11 +33,12 @@ abre correo, teléfono o WhatsApp con Intents).
   El rol viaja en el JWT; la **API valida el rol en cada endpoint** (401 sin token, 403 sin permiso) y
   la app lleva a cada rol a destinos distintos.
 
-### Hardware (3 tipos, cada uno al servicio de un proceso)
+### Hardware (4 tipos, cada uno al servicio de un proceso)
 | Hardware | Uso | Dónde está |
 |---|---|---|
 | **Cámara** (CameraX + ML Kit) | Lee el código de barras | `features/scanner/data/datasource/CameraScannerDataSource` |
 | **Flash (linterna)** | Escanear con poca luz | mismo data source, expuesto por `TorchRepository` |
+| **Micrófono** (SpeechRecognizer) | Dicta artículos a una lista ("leche, pan y huevos") | `features/voice` (`SpeechRecognizerDataSource`, `SpokenItemsParser`) |
 | **Huella / rostro** (BiometricPrompt) | Bloquea la app (siempre al admin, opcional al usuario desde *Perfil*) y confirma cambiar contraseña / eliminar usuarios | `features/security` (`BiometricDataSource`, `AppLockImpl`) |
 
 Cada uno está detrás de una interfaz de dominio, se usa desde casos de uso, pide el permiso en tiempo de

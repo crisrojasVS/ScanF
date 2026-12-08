@@ -1,5 +1,6 @@
 package com.cristo.scanf.features.lists.presentation
 
+import android.Manifest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -37,6 +40,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cristo.scanf.core.permissions.PermissionStatus
+import com.cristo.scanf.core.permissions.rememberPermissionController
 import com.cristo.scanf.core.ui.components.ErrorBanner
 import com.cristo.scanf.core.ui.components.GradientHeader
 import com.cristo.scanf.core.ui.components.PrimaryButton
@@ -66,6 +74,28 @@ fun ListDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Micrófono: el permiso se pide solo al tocar "Dictar".
+    val micPermission = rememberPermissionController(Manifest.permission.RECORD_AUDIO, requestOnStart = false)
+    var wantsVoice by remember { mutableStateOf(false) }
+    LaunchedEffect(micPermission.status) {
+        if (!wantsVoice) return@LaunchedEffect
+        when (micPermission.status) {
+            PermissionStatus.GRANTED -> {
+                wantsVoice = false
+                viewModel.onVoiceStart()
+            }
+            PermissionStatus.PERMANENTLY_DENIED -> {
+                wantsVoice = false
+                viewModel.onVoicePermissionDenied()
+            }
+            PermissionStatus.DENIED -> Unit
+        }
+    }
+    // El micrófono se apaga al salir de la pantalla o enviarla a segundo plano.
+    LifecycleStartEffect(Unit) {
+        onStopOrDispose { viewModel.onVoiceStop() }
+    }
 
     // También se ejecuta al regresar del escáner, para ver lo recién agregado.
     LifecycleResumeEffect(Unit) {
@@ -168,10 +198,30 @@ fun ListDetailScreen(
                             Icon(Icons.Filled.Add, contentDescription = null)
                             Text("  Agregar a mano")
                         }
-                        if (state.checkedCount > 0) {
-                            TextButton(onClick = viewModel::onClearChecked, modifier = Modifier.weight(1f)) {
-                                Text("Quitar comprados", color = ErrorRed)
-                            }
+                        OutlinedButton(
+                            onClick = {
+                                when (micPermission.status) {
+                                    PermissionStatus.GRANTED -> viewModel.onVoiceStart()
+                                    PermissionStatus.PERMANENTLY_DENIED -> {
+                                        viewModel.onVoicePermissionDenied()
+                                        micPermission.openSettings()
+                                    }
+                                    PermissionStatus.DENIED -> {
+                                        wantsVoice = true
+                                        micPermission.request()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = !state.isListening && !state.isAddingSpoken,
+                        ) {
+                            Icon(Icons.Filled.Mic, contentDescription = null)
+                            Text("  Dictar")
+                        }
+                    }
+                    if (state.checkedCount > 0) {
+                        TextButton(onClick = viewModel::onClearChecked, modifier = Modifier.fillMaxWidth()) {
+                            Text("Quitar comprados", color = ErrorRed)
                         }
                     }
                 }
@@ -183,6 +233,22 @@ fun ListDetailScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 160.dp),
+        )
+    }
+
+    if (state.isListening || state.isAddingSpoken) {
+        AlertDialog(
+            onDismissRequest = viewModel::onVoiceStop,
+            title = { Text(if (state.isAddingSpoken) "Agregando…" else "Escuchando…") },
+            text = {
+                Text(
+                    state.heardText.ifBlank { "Di, por ejemplo: leche, pan y huevos" },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::onVoiceStop, enabled = !state.isAddingSpoken) { Text("Cancelar") }
+            },
         )
     }
 
